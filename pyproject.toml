@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "qec-sim"
 version = "0.1.0"
-description = "Simulation of quantum error correction (repetition, Steane, rotated surface codes) under depolarizing noise"
+description = "Quantum error correction under depolarizing and phase-flip noise: Qiskit bit-flip and Shor codes, plus numpy Steane/surface-code simulations"
 readme = "README.md"
 license = { text = "MIT" }
 authors = [{ name = "Boyd" }]
@@ -15,7 +15,8 @@ dependencies = ["numpy>=1.24", "scipy>=1.10", "matplotlib>=3.7", "pandas>=2.0"]
 [project.optional-dependencies]
 matching = ["pymatching>=2.1"]
 fallback = ["networkx>=3.0"]
-dev = ["pytest>=7.0", "pymatching>=2.1", "networkx>=3.0"]
+qiskit = ["qiskit>=1.2", "qiskit-aer>=0.15", "pylatexenc>=2.10"]
+dev = ["pytest>=7.0", "pymatching>=2.1", "networkx>=3.0", "qiskit>=1.2", "qiskit-aer>=0.15", "pylatexenc>=2.10"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

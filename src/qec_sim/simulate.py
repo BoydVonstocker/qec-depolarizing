@@ -169,3 +169,43 @@ def find_crossing(f, lo: float, hi: float, tol: float = 1e-10):
         if hi - lo < tol:
             break
     return 0.5 * (lo + hi)
+
+
+# ---------------------------------------------------------------------------
+# Exact rates for an arbitrary i.i.d. Pauli channel (px, py, pz)
+# ---------------------------------------------------------------------------
+
+def exact_failure_counts_xyz(code, decoder, max_n: int = 10) -> dict[str, np.ndarray]:
+    """Enumerate all 4^n Paulis and count decoder failures by (n_X, n_Y, n_Z).
+
+    Returns arrays C[key][a, b, c] = number of failing Paulis with a X's,
+    b Y's and c Z's, for keys "x" (residual X-part is a logical), "z",
+    "both" and "any".  Then for an i.i.d. Pauli channel
+        P(key) = sum C[a,b,c] px^a py^b pz^c (1-px-py-pz)^(n-a-b-c).
+    """
+    n = code.n
+    if n > max_n:
+        raise ValueError(f"4^{n} enumeration too large")
+    idx = np.arange(4 ** n, dtype=np.int64)
+    digits = (idx[:, None] // (4 ** np.arange(n, dtype=np.int64))[None, :]) % 4
+    ex = ((digits == 1) | (digits == 2)).astype(np.uint8)
+    ez = ((digits == 2) | (digits == 3)).astype(np.uint8)
+    na, nb, nc = (digits == 1).sum(1), (digits == 2).sum(1), (digits == 3).sum(1)
+    fx, fz = decode_and_check(code, decoder, ex, ez)
+    flat = (na * (n + 1) + nb) * (n + 1) + nc
+    out = {}
+    for key, f in (("x", fx), ("z", fz), ("both", fx & fz), ("any", fx | fz)):
+        out[key] = np.bincount(flat[f], minlength=(n + 1) ** 3).reshape(n + 1, n + 1, n + 1)
+    return out
+
+
+def exact_rate_pauli(counts: dict, px: float, py: float, pz: float, key: str = "any") -> float:
+    C = counts[key]
+    n = C.shape[0] - 1
+    a = np.arange(n + 1)
+    pi = 1.0 - px - py - pz
+    A, B, Cc = np.meshgrid(a, a, a, indexing="ij")
+    rest = n - A - B - Cc
+    with np.errstate(invalid="ignore", divide="ignore"):
+        w = np.where(rest >= 0, px ** A * py ** B * pz ** Cc * pi ** np.clip(rest, 0, None), 0.0)
+    return float(np.sum(C * w))

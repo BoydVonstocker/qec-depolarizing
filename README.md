@@ -1,4 +1,92 @@
-# Simulation of Quantum Error Correction Under Depolarizing Noise
+# Quantum Error Correction Under Depolarizing and Phase-Flip Noise
+
+**Headline project:** the 3-qubit bit-flip code and Shor's 9-qubit code, implemented in
+**Qiskit**, used to study logical error rates under depolarizing and phase-flip noise. It includes an
+analysis of fidelity and error suppression as a function of noise strength, and a technical LaTeX report.
+
+**[Technical report (PDF)](report/report.pdf)** · LaTeX source: [`report/report.tex`](report/report.tex)
+
+Part II below extends the study with a numpy Pauli-frame simulator for the Steane [[7,1,3]] code and
+rotated surface codes (threshold ≈ 14.7 %).
+
+---
+
+## Part I: Bit-flip and Shor codes in Qiskit
+
+### What is implemented (`src/qec_sim/qiskit_codes/`)
+
+| file | content |
+|---|---|
+| `circuits.py` | encoding, noise window (`id` gates), syndrome extraction with ancillas + mid-circuit measurement, classically controlled correction (`if_test`), decoding; plus an equivalent ancilla-free coherent (Toffoli) decoder for density-matrix runs |
+| `noise_models.py` | `qiskit_aer.noise` models: `depolarizing_error(4p/3, 1)` = (1−p)ρ + p/3(XρX+YρY+ZρZ), and phase flip `pauli_error([("Z", p), ("I", 1−p)])` on the data qubits only (code capacity); optional depolarizing gate noise |
+| `experiments.py` | shot-based logical error rates (Aer stabilizer method, Wilson intervals); exact output fidelities (Aer `density_matrix` + `state_fidelity`) |
+| `analytic.py` | closed-form logical error rates and exact 4ⁿ Pauli enumeration (includes Y correlations) |
+
+Circuit (bit-flip code, input |+⟩):
+
+![bit-flip circuit](figures/qiskit/circuit_bitflip_measure.png)
+
+The Shor-code circuit (17 qubits: 9 data and 8 ancillas) is in
+[`figures/qiskit/circuit_shor_measure.png`](figures/qiskit/circuit_shor_measure.png).
+
+### Key results (code capacity; exact values, all confirmed by Aer)
+
+Small-p behaviour and break-even (average fidelity of the encoded qubit = bare qubit):
+
+| code | noise | logical failure P_fail (small p) | avg-fidelity break-even p* |
+|---|---|---|---|
+| 3-qubit bit-flip | phase flip | 3p (no correction of Z at all) | none, always **worse** (3× at small p) |
+| 3-qubit bit-flip | depolarizing | ≈ 2p (Z part uncorrected) | none, always **worse** (2× at small p) |
+| 9-qubit Shor | phase flip | 27 p² | **0.0499** |
+| 9-qubit Shor | depolarizing | 16 p² | **0.0848** |
+
+Average infidelity 1 − F̄ (bare qubit: 2p/3):
+
+| p | bare | bit-flip (depol.) | Shor (depol.) | bit-flip (phase) | Shor (phase) |
+|---|---|---|---|---|---|
+| 0.01 | 0.00667 | 0.0132 | **0.00103** | 0.0196 | **0.00170** |
+| 0.05 | 0.0333 | 0.0634 | **0.0223** | 0.0903 | 0.0334 |
+| 0.10 | **0.0667** | 0.121 | 0.0744 | 0.163 | 0.0997 |
+
+Closed forms, with q = 2p/3, maj₃(x) = 3x² − 2x³ and odd₃(x) = [1 − (1 − 2x)³]/2:
+
+* bit-flip code, phase noise: 1 − F(|±⟩) = odd₃(p) = 3p − 6p² + 4p³, while 1 − F(|0⟩, |1⟩) = 0
+* bit-flip code, depolarizing: 1 − F(|0⟩) = maj₃(q), 1 − F(|+⟩) = odd₃(q)
+* Shor, phase noise: 1 − F(|0⟩) = maj₃(odd₃(p)) ≈ 27p², while 1 − F(|+⟩) = 0 (physical Z errors act as *logical bit flips* in Shor's basis)
+* Shor, depolarizing: 1 − F(|0⟩) = maj₃(odd₃(q)) ≈ 12p², 1 − F(|+⟩) = odd₃(maj₃(q)) ≈ 4p²
+
+![average fidelity](figures/qiskit/average_fidelity.png)
+![logical error, depolarizing](figures/qiskit/logical_error_depolarizing.png)
+![logical error, phase flip](figures/qiskit/logical_error_phaseflip.png)
+![error suppression](figures/qiskit/error_suppression.png)
+
+More figures: [`fidelity_per_state.png`](figures/qiskit/fidelity_per_state.png) and
+[`gate_noise_extra.png`](figures/qiskit/gate_noise_extra.png).
+
+**Validation.** Aer density-matrix fidelities match the closed forms and the exact enumeration to
+8 × 10⁻¹⁵. Of the 504 shot-based points (50 000 shots each), 4.0 % lie outside 2σ and 0.2 % outside 3σ,
+which is what binomial noise predicts. Haar-random inputs agree with the 6-state average within 1.6σ.
+
+**Extra, honest caveat.** When the encoding, syndrome and decoding gates are noisy as well
+(depolarizing gate error p or p/10), neither code reaches break-even for 10⁻³ ≤ p ≤ 0.1. These
+textbook circuits are not fault tolerant: one CNOT fault can cause a logical error.
+
+### Run it
+
+```bash
+pip install -r requirements.txt
+python scripts/run_qiskit.py          # ~5.5 min on 8 cores; writes results/qiskit/*.csv and figures/qiskit/*.png
+python scripts/run_qiskit.py --quick  # smoke test (~20 s)
+pytest tests/test_qiskit_codes.py     # circuit tests
+cd report && latexmk -pdf report.tex  # rebuild the report
+```
+
+Outputs: `results/qiskit/logical_error_shots.csv`, `fidelity_density_matrix.csv`,
+`average_fidelity.csv`, `random_states.csv`, `gate_noise_extra.csv`, `summary.json` and `summary.md`.
+
+---
+
+# Part II: Extended study with Steane and surface codes (numpy Pauli-frame simulation)
 
 Monte Carlo (Pauli-frame) and exact simulations of three families of
 stabilizer codes under i.i.d. single-qubit **depolarizing noise** in the
@@ -10,7 +98,7 @@ stabilizer codes under i.i.d. single-qubit **depolarizing noise** in the
 | Steane code | [[7, 1, 3]] | minimum-weight syndrome lookup, X and Z decoded separately |
 | rotated planar surface code | [[d², 1, d]], d = 3 … 13 | minimum-weight perfect matching ([PyMatching](https://github.com/oscarhiggott/PyMatching)), X and Z decoded separately |
 
-Everything (tables, CSV, figures) is reproduced by one command,
+Everything in Part II (tables, CSV, figures) is reproduced by one command,
 `python scripts/run_all.py`, in about 3 minutes on 6 CPU cores.
 
 ![Surface-code threshold](figures/surface_code_threshold.png)
@@ -251,14 +339,18 @@ qec-depolarizing/
 │   │   ├── base.py         # CSSCode container, validity checks, GF(2) rank
 │   │   ├── repetition.py   # distance-d bit-flip repetition code
 │   │   ├── steane.py       # [[7,1,3]] Steane code
+│   │   ├── shor.py         # [[9,1,3]] Shor code (exact reference for Part I)
 │   │   └── surface.py      # rotated planar surface code [[d^2,1,d]]
 │   ├── decoders.py         # lookup, majority, MWPM (PyMatching / networkx fallback)
 │   ├── simulate.py         # Monte Carlo, exact 4^n enumeration, analytic formulas
 │   ├── density_matrix.py   # exact density-matrix validation for small codes
 │   ├── analysis.py         # crossings, pseudo-thresholds, FSS fits
 │   └── plotting.py         # figures
-├── scripts/run_all.py      # CLI: runs everything, writes results/ and figures/
-├── tests/                  # pytest suite (53 tests)
+├── src/qec_sim/qiskit_codes/  # Part I: Qiskit circuits, noise models, experiments, analytic rates
+├── scripts/run_all.py      # CLI: numpy study (Part II), writes results/ and figures/
+├── scripts/run_qiskit.py   # CLI: Qiskit study (Part I), writes results/qiskit/ and figures/qiskit/
+├── report/                 # LaTeX report (report.tex, references.bib, report.pdf)
+├── tests/                  # pytest suite (numpy + Qiskit tests)
 ├── results/                # results.csv, summary.json, summary.md, density_matrix_validation.csv
 ├── figures/                # PNG figures
 ├── requirements.txt, pyproject.toml, LICENSE, .gitignore
@@ -275,7 +367,7 @@ z_score_vs_exact.
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt          # or: pip install -e ".[dev]"
 
-pytest                                   # 53 tests, a few seconds
+pytest                                   # full test suite (~1-2 min with the Qiskit tests)
 python scripts/run_all.py                # full run, ~3 min on 6 cores
 python scripts/run_all.py --quick        # smoke test, a few seconds
 python scripts/run_all.py --help         # seeds, shots, distances, workers

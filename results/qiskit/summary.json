@@ -1,0 +1,110 @@
+{
+  "seed": 20261130,
+  "shots_per_point": 50000,
+  "break_even": {
+    "bitflip/depolarizing": {
+      "avg_fidelity_break_even_p": null,
+      "helps_at_small_p": false,
+      "per_basis_break_even_p": {
+        "Z": null,
+        "X": null,
+        "Y": null
+      }
+    },
+    "bitflip/phaseflip": {
+      "avg_fidelity_break_even_p": null,
+      "helps_at_small_p": false,
+      "per_basis_break_even_p": {
+        "Z": null,
+        "X": null,
+        "Y": null
+      }
+    },
+    "shor/depolarizing": {
+      "avg_fidelity_break_even_p": 0.08482397427540371,
+      "helps_at_small_p": true,
+      "per_basis_break_even_p": {
+        "Z": 0.07477682279899521,
+        "X": 0.20270750015745226,
+        "Y": 0.05162124837633192
+      }
+    },
+    "shor/phaseflip": {
+      "avg_fidelity_break_even_p": 0.049851215218621014,
+      "helps_at_small_p": true,
+      "per_basis_break_even_p": {
+        "Z": null,
+        "X": null,
+        "Y": 0.049851215218621014
+      }
+    }
+  },
+  "small_p_coefficients": {
+    "bitflip/depolarizing": {
+      "P_fail/p^2": 19998.00008888889,
+      "P_fail/p": 1.9998000088888888
+    },
+    "bitflip/phaseflip": {
+      "P_fail/p^2": 29994.000399999997,
+      "P_fail/p": 2.99940004
+    },
+    "shor/depolarizing": {
+      "P_fail/p^2": 15.99422327987557,
+      "P_fail/p": 0.001599422327987557
+    },
+    "shor/phaseflip": {
+      "P_fail/p^2": 26.98380503899214,
+      "P_fail/p": 0.002698380503899214
+    }
+  },
+  "max_abs_dm_minus_exact": 8.43769498715119e-15,
+  "shots_vs_exact": {
+    "max_abs_z": 3.0863829906716145,
+    "n_points": 504,
+    "frac_abs_z_gt_2": 0.03968253968253968,
+    "frac_abs_z_gt_3": 0.001984126984126984,
+    "zero_exact_with_nonzero_counts": 0
+  },
+  "random_states_max_abs_dev_sigma": 1.6300247078590746,
+  "avg_infidelity_table": {
+    "0.01": {
+      "unencoded/depolarizing": 0.006666666666666666,
+      "unencoded/phaseflip": 0.006666666666666666,
+      "bitflip/depolarizing": 0.013200592592592592,
+      "bitflip/phaseflip": 0.019602666666666668,
+      "shor/depolarizing": 0.0010288451030573645,
+      "shor/phaseflip": 0.0016952936883583146
+    },
+    "0.05": {
+      "unencoded/depolarizing": 0.03333333333333333,
+      "unencoded/phaseflip": 0.03333333333333333,
+      "bitflip/depolarizing": 0.06340740740740738,
+      "bitflip/phaseflip": 0.09033333333333332,
+      "shor/depolarizing": 0.022267676704567366,
+      "shor/phaseflip": 0.033403414833333325
+    },
+    "0.1": {
+      "unencoded/depolarizing": 0.06666666666666667,
+      "unencoded/phaseflip": 0.06666666666666667,
+      "bitflip/depolarizing": 0.12059259259259261,
+      "bitflip/phaseflip": 0.16266666666666668,
+      "shor/depolarizing": 0.07443333978925978,
+      "shor/phaseflip": 0.09970295466666669
+    },
+    "0.2": {
+      "unencoded/depolarizing": 0.13333333333333333,
+      "unencoded/phaseflip": 0.13333333333333333,
+      "bitflip/depolarizing": 0.2180740740740741,
+      "bitflip/phaseflip": 0.2613333333333333,
+      "shor/depolarizing": 0.20862612639455375,
+      "shor/phaseflip": 0.2270129493333335
+    }
+  },
+  "gate_noise_break_even_p": {
+    "bitflip/gate_p=1p": null,
+    "shor/gate_p=1p": null,
+    "bitflip/gate_p=0.1p": null,
+    "shor/gate_p=0.1p": null
+  },
+  "runtime_seconds": 319.15534234046936
+}

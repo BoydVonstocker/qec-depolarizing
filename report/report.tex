@@ -1,0 +1,418 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{braket}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{siunitx}
+\usepackage{float}
+\usepackage{xcolor}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,citecolor=green!40!black,urlcolor=blue!60!black]{hyperref}
+
+\graphicspath{{../figures/qiskit/}{../figures/}}
+\newcommand{\Tr}{\operatorname{Tr}}
+\newcommand{\maj}{\operatorname{maj}_3}
+\newcommand{\odd}{\operatorname{odd}_3}
+
+\title{Quantum Error Correction with the Three-Qubit Bit-Flip and Nine-Qubit Shor Codes\\[2pt]
+\large Logical error rates, fidelity and error suppression under depolarizing and phase-flip noise, simulated in Qiskit}
+\author{Boyd}
+\date{November 2026}
+
+\begin{document}
+\sloppy
+\emergencystretch=2em
+\maketitle
+
+\begin{abstract}
+We implement the three-qubit bit-flip code and Shor's nine-qubit code as explicit Qiskit circuits:
+encoding, a noise window, ancilla-based syndrome extraction with mid-circuit measurement, classically
+controlled correction, and decoding. We study their performance as quantum memories under
+single-qubit depolarizing and phase-flip noise of strength $p$ in the code-capacity model. Logical
+error rates are estimated from $5\times10^4$ shots per point with the Aer stabilizer simulator. Exact
+output-state fidelities for six input states are obtained with the Aer density-matrix simulator
+running an equivalent coherent (measurement-free) decoder. Both agree with closed-form expressions
+that we derive, and with an independent exact enumeration of all $4^n$ Pauli errors.
+The bit-flip code makes phase noise \emph{worse}: the average infidelity is $3\times$ that of a bare qubit
+at small $p$ under phase-flip noise and $2\times$ under depolarizing noise, and there is no break-even
+point. The Shor code suppresses both noise types quadratically: $P_{\rm fail}\simeq 27p^2$ (phase flip)
+and $P_{\rm fail}\simeq16p^2$ (depolarizing). It beats an unencoded qubit in average fidelity for
+$p<0.0499$ and $p<0.0848$, respectively. When the encoding, syndrome and decoding gates are noisy
+too, neither code reaches break-even for $10^{-3}\le p\le 0.1$, which shows why fault-tolerant circuit
+design is needed.
+\end{abstract}
+
+\tableofcontents
+
+%=====================================================================
+\section{Introduction}
+Quantum information is fragile: any coupling to the environment acts on a qubit as a quantum
+channel and degrades the stored state. Quantum error correction (QEC) protects a \emph{logical} qubit
+by encoding it redundantly in several physical qubits. Measuring parity checks (stabilizers)
+then reveals which error occurred without disturbing the encoded information
+\citep{Shor1995,Steane1996,Gottesman1997,NielsenChuang}.
+
+The two textbook examples are the three-qubit \emph{bit-flip} (repetition) code, which corrects a
+single $X$ error but is blind to phase errors, and Shor's nine-qubit code \citep{Shor1995}, the
+first code to correct an arbitrary single-qubit error. It does so by concatenating a phase-flip code
+with bit-flip codes. This report quantifies how well each code works as a function of noise
+strength, and when it is worth encoding at all (break-even). We use two physically motivated noise
+models: the depolarizing channel and the pure dephasing (phase-flip) channel.
+
+Our contributions are:
+(i) Qiskit circuits for both codes with ancilla syndrome extraction and feed-forward correction;
+(ii) shot-based logical error rates with confidence intervals, and exact density-matrix fidelities for
+several input states and the Haar average;
+(iii) analytic logical error rates for every code and noise pair, verified against simulation;
+(iv) break-even points and an analysis of error suppression;
+(v) an extra study with noisy gates, showing what changes outside the code-capacity idealisation.
+
+%=====================================================================
+\section{Theory}
+\subsection{Noise channels}
+\paragraph{Depolarizing channel.} With error probability $p$,
+\begin{equation}
+\mathcal{D}_p(\rho)=(1-p)\rho+\frac{p}{3}\left(X\rho X+Y\rho Y+Z\rho Z\right)
+=\Big(1-\tfrac{4p}{3}\Big)\rho+\tfrac{4p}{3}\,\tfrac{I}{2},
+\end{equation}
+with Kraus operators $\{\sqrt{1-p}\,I,\sqrt{p/3}\,X,\sqrt{p/3}\,Y,\sqrt{p/3}\,Z\}$. The Bloch vector shrinks
+isotropically by $1-4p/3$, and $p=3/4$ gives the maximally mixed state. Qiskit's
+\texttt{depolarizing\_error}$(\lambda,1)$ uses the second form, so we set $\lambda=4p/3$.
+Since $X$ and $Y$ both contain a bit flip, each qubit carries an $X$ component with probability
+$q\equiv 2p/3$, and likewise a $Z$ component. The two are correlated through $Y$:
+$\Pr(X\text{ and }Z\text{ component})=p/3\neq q^2$.
+
+\paragraph{Phase-flip (dephasing) channel.}
+\begin{equation}
+\mathcal{Z}_p(\rho)=(1-p)\rho+pZ\rho Z,\qquad K_0=\sqrt{1-p}\,I,\;K_1=\sqrt{p}\,Z,
+\end{equation}
+implemented as \texttt{pauli\_error([("Z",p),("I",1-p)])}. It shrinks the transverse Bloch components
+by $1-2p$ and leaves populations untouched.
+
+\paragraph{Code-capacity model.} The encoder, syndrome extraction and decoder are ideal. One
+application of $\mathcal{D}_p^{\otimes n}$ or $\mathcal{Z}_p^{\otimes n}$ acts on the $n$ data qubits
+between encoding and syndrome extraction. A bare (unencoded) qubit sees the same single-qubit channel.
+
+\subsection{Figures of merit}
+For a stored state $\ket\psi$ and output $\rho_{\rm out}$, the fidelity is
+$F_\psi=\bra\psi\rho_{\rm out}\ket\psi$ and the \emph{logical error rate} for that input is $1-F_\psi$.
+In the circuits it is measured directly: we apply $U_\psi^\dagger$ to the decoded qubit and measure.
+Both noise channels and the recovery are Pauli-covariant, so the effective logical channel is a
+Pauli channel with probabilities $(P_I,P_X,P_Y,P_Z)$. Then
+\begin{equation}
+1-F_{\ket{0},\ket{1}}=P_X+P_Y,\qquad 1-F_{\ket{\pm}}=P_Z+P_Y,\qquad 1-F_{\ket{\pm i}}=P_X+P_Z,
+\end{equation}
+and the Haar-averaged fidelity is \citep{Nielsen2002}
+\begin{equation}
+\bar F=\frac{2F_e+1}{3}=1-\frac{2}{3}P_{\rm fail},\qquad P_{\rm fail}\equiv P_X+P_Y+P_Z=1-P_I.
+\end{equation}
+The six cardinal states form a 3-design, so their mean fidelity equals $\bar F$ exactly. For an
+unencoded qubit, $P_{\rm fail}=p$ for both channels, so $1-\bar F_{\rm bare}=2p/3$.
+\emph{Break-even} (the pseudo-threshold) is the value $p^\ast$ at which $\bar F_{\rm code}=\bar F_{\rm bare}$,
+that is, $P_{\rm fail}(p^\ast)=p^\ast$.
+
+Two combinatorial helpers appear repeatedly. For three i.i.d.\ bits that are each 1 with probability $x$,
+\begin{align}
+\maj(x)&=3x^2-2x^3 &&(\text{majority is }1),\\
+\odd(x)&=\tfrac12\left[1-(1-2x)^3\right]=3x-6x^2+4x^3 &&(\text{odd parity}).
+\end{align}
+
+\subsection{Stabilizer description of the codes}
+\paragraph{Three-qubit bit-flip code.} $\ket{0_L}=\ket{000}$, $\ket{1_L}=\ket{111}$. The stabilizer group is
+$\mathcal S=\langle Z_1Z_2,\,Z_2Z_3\rangle$ and the logical operators are $\bar X=X_1X_2X_3$ and
+$\bar Z=Z_1\simeq Z_2\simeq Z_3$.
+The syndrome $(s_1,s_2)$ of $Z_1Z_2,Z_2Z_3$ locates a single $X$ error: $(1,0)\!\to\!X_1$, $(1,1)\!\to\!X_2$,
+$(0,1)\!\to\!X_3$. This is equivalent to a majority vote. Every $Z$ error commutes with $\mathcal S$, so it is
+invisible, and it acts as $\bar Z$.
+
+\paragraph{Shor code.} $\ket{0_L}/\ket{1_L}=\big[(\ket{000}\pm\ket{111})/\sqrt2\big]^{\otimes3}$ with
+eight generators
+\begin{equation}
+Z_1Z_2,\ Z_2Z_3,\ Z_4Z_5,\ Z_5Z_6,\ Z_7Z_8,\ Z_8Z_9,\quad X_1X_2X_3X_4X_5X_6,\ X_4X_5X_6X_7X_8X_9 .
+\end{equation}
+In this basis $\bar Z=X_1X_2X_3$ (it multiplies the block sign) and $\bar X=Z_1Z_4Z_7$. It is a
+$[[9,1,3]]$ CSS code. The $Z$-type checks correct one bit flip per block (majority within each block),
+and the two $X$-type checks compare the signs of the three blocks (majority over blocks). Every
+single-qubit Pauli is corrected, because $Y=iXZ$ is corrected by both halves. Physical $Z$ errors thus
+cause \emph{logical bit flips} $\ket{0_L}\leftrightarrow\ket{1_L}$, and physical $X$ errors that defeat a
+block majority cause logical phase flips.
+
+\subsection{Analytic logical error rates}\label{sec:analytic}
+\paragraph{Bit-flip code, phase-flip noise.} Nothing is detected, and the logical operator applied is
+$\bar Z^{k}$ with $k$ the number of $Z$ errors:
+\begin{equation}
+1-F_{\ket\pm}=\odd(p)=3p-6p^2+4p^3,\qquad 1-F_{\ket{0},\ket1}=0,\qquad 1-\bar F=\tfrac23\odd(p)\simeq 2p .
+\end{equation}
+This is three times worse than a bare qubit at small $p$. Encoding triples the number of qubits that
+can dephase.
+
+\paragraph{Bit-flip code, depolarizing noise.} The $X$ components (probability $q=2p/3$ each) are
+corrected by majority vote, and the $Z$ components are left uncorrected:
+\begin{equation}
+1-F_{\ket{0},\ket1}=\maj(q)=\tfrac43p^2-\tfrac{16}{27}p^3,\qquad 1-F_{\ket\pm}=\odd(q)\simeq2p .
+\end{equation}
+$P_{\rm fail}$ is not $1-(1-\maj(q))(1-\odd(q))$, because $Y$ errors correlate the two sectors. We
+evaluate it exactly (Sec.~\ref{sec:impl}): $P_{\rm fail}\simeq 2p$, so $1-\bar F\simeq\frac43p$, twice the bare value.
+
+\paragraph{Shor code, phase-flip noise.} A block's sign flips if it contains an odd number of $Z$
+errors, $b=\odd(p)$, and the outer majority fails if two or more blocks flip:
+\begin{equation}
+1-F_{\ket0,\ket1}=\maj\!\big(\odd(p)\big)=27p^2+O(p^3),\qquad 1-F_{\ket\pm}=0 .
+\end{equation}
+
+\paragraph{Shor code, depolarizing noise.} The phase sector sees $Z$ components with probability $q$.
+In the bit sector, each block fails with probability $r=\maj(q)$ and leaves $X^{\otimes3}_{\rm block}\simeq\bar Z$,
+so an odd number of failed blocks produces $\bar Z$:
+\begin{equation}
+1-F_{\ket0,\ket1}=\maj\!\big(\odd(q)\big)\simeq 12p^2,\qquad
+1-F_{\ket\pm}=\odd\!\big(\maj(q)\big)\simeq 4p^2,\qquad P_{\rm fail}\simeq16p^2 .
+\end{equation}
+The coefficient 16 also follows from counting: 144 of the $\binom92\cdot 9=324$ weight-2 Paulis are
+uncorrectable, and $144\,(p/3)^2=16p^2$.
+
+%=====================================================================
+\section{Implementation}\label{sec:impl}
+\paragraph{Software.} Python 3.13, Qiskit 2.6.2, Qiskit Aer 0.18.4 \citep{Qiskit}. The code is in the
+package \texttt{qec\_sim.qiskit\_codes} (\texttt{circuits.py}, \texttt{noise\_models.py},
+\texttt{experiments.py}, \texttt{analytic.py}). All results are reproduced by
+\texttt{python scripts/run\_qiskit.py} (about 5.5 minutes on 8 cores).
+
+\paragraph{Circuits.} Each experiment prepares $\ket\psi=U_\psi\ket0$ on data qubit 1, encodes, applies
+the noise window, extracts the syndrome, corrects, decodes, applies $U_\psi^\dagger$ and measures qubit 1.
+An outcome of 1 is a logical error. Two equivalent decoders are implemented.
+\begin{itemize}
+\item \textbf{Measurement-based} (Figs.~\ref{fig:circ-bf}, \ref{fig:circ-shor}). Ancillas measure the
+stabilizers. $Z$-type checks use CNOTs from data to ancilla. $X$-type checks prepare the ancilla in
+$\ket+$, apply CNOTs from ancilla to data, and then apply $H$. The outcomes are stored in classical
+registers, and Pauli corrections are applied with \texttt{if\_test} (feed-forward). The bit-flip
+circuit uses 3+2 qubits and the Shor circuit 9+8. All operations are Clifford, so Aer's stabilizer
+method runs $5\times10^4$ shots in well under a second.
+\item \textbf{Coherent} (ancilla-free). After inverse encoding, Toffoli gates perform the majority
+votes \citep[\S10.2]{NielsenChuang}. With no mid-circuit measurement, the reduced density matrix of the
+logical qubit is obtained exactly with the \texttt{density\_matrix} method of \texttt{AerSimulator} and
+\texttt{save\_density\_matrix}, and compared with $\ket\psi$ using \texttt{state\_fidelity}.
+\end{itemize}
+
+\paragraph{Noise.} The noise window is a layer of \texttt{id} gates on the data qubits.
+A \texttt{NoiseModel} attaches \texttt{depolarizing\_error}$(4p/3,1)$ or the $Z$ \texttt{pauli\_error} to
+those gates only, which realises the code-capacity model. For the extra study we also attach
+single-qubit depolarizing noise to $H,X,Z,S$ gates and two-qubit depolarizing noise (probability $p_g$)
+to every CNOT.
+
+\paragraph{Independent exact reference.} The same codes and decoders exist as binary check matrices in
+the numpy part of the project (\texttt{qec\_sim.codes}, \texttt{qec\_sim.decoders}). Enumerating all
+$4^n$ Pauli errors, binned by their numbers of $X$, $Y$ and $Z$, gives the exact logical Pauli
+channel for any i.i.d.\ Pauli noise. This provides $P_{\rm fail}$ including the $X$--$Z$ correlations.
+
+\paragraph{Sweeps.} Shots: 14 log-spaced values $p\in[0.005,0.5]$, 6 cardinal input states,
+$5\times10^4$ shots each. Confidence intervals are 95\% Wilson score intervals. Density matrix: 55 values
+of $p\in[0,0.5]$, six states, plus 20 Haar-random states at $p\in\{0.05,0.1,0.2\}$.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{circuit_bitflip_measure.png}
+\caption{Three-qubit bit-flip code as simulated (input $\ket+$ shown). Encoding, noise window
+(\texttt{id} gates), syndrome extraction into ancillas $a_0,a_1$, feed-forward correction
+(\texttt{if\_test} on the syndrome register), decoding, $U^\dagger_\psi=H$ and measurement.}
+\label{fig:circ-bf}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{circuit_shor_measure.png}
+\caption{Nine-qubit Shor code with ancilla syndrome extraction (6 $Z$-type and 2 $X$-type checks),
+classically controlled $X$/$Z$ corrections and decoding (folded; drawn with the Qiskit \texttt{mpl} drawer).}
+\label{fig:circ-shor}
+\end{figure}
+
+%=====================================================================
+\section{Results}
+\subsection{Validation}
+\begin{itemize}
+\item Aer density-matrix fidelities agree with the closed forms of Sec.~\ref{sec:analytic} and with the
+exact enumeration to $8\times10^{-15}$ (all codes, both channels, six states, 55 values of $p$).
+\item Shot-based rates: of 504 points, 4.0\% deviate from the exact value by more than $2\sigma$ and 0.2\% by more than
+$3\sigma$ (maximum $|z|=3.09$). This is consistent with pure binomial statistics (expected 4.6\% and 0.3\%).
+Points whose exact rate is zero (e.g.\ $\ket0$ in the bit-flip code under dephasing) never fail.
+\item The mean fidelity over 20 Haar-random states agrees with $1-\frac23P_{\rm fail}$ within $1.6\sigma$.
+\item Unit tests (\texttt{tests/test\_qiskit\_codes.py}) inject every single-qubit $X$ (bit-flip code) and
+every single-qubit $X,Y,Z$ (Shor code) deterministically and check perfect recovery for several
+inputs, including non-stabilizer states, in both decoder variants.
+\end{itemize}
+
+\subsection{Logical error rates}
+Figures~\ref{fig:le-depol} and~\ref{fig:le-phase} show the per-basis and average logical error rates.
+Markers are Aer shots and lines the analytic results.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{logical_error_depolarizing.png}
+\caption{Depolarizing noise. Left: $Z$-basis inputs; the bit-flip code suppresses these errors
+($\tfrac43p^2$), and so does Shor ($12p^2$). Middle: $X$-basis inputs; the bit-flip code is worse than
+a bare qubit ($\simeq2p$), while Shor gives $4p^2$. Right: average over the six cardinal states.}
+\label{fig:le-depol}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{logical_error_phaseflip.png}
+\caption{Phase-flip noise. $Z$-basis inputs are untouched for the bare qubit and the bit-flip code (no
+markers, zero failures); in the Shor code, physical $Z$ errors act as logical bit flips ($27p^2$).
+$X$-basis inputs: the bit-flip code fails with $\odd(p)\simeq3p$; Shor never fails (zero counts).}
+\label{fig:le-phase}
+\end{figure}
+
+\subsection{Fidelity and error suppression}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{average_fidelity.png}
+\caption{Average fidelity from the Aer density-matrix simulation (markers) and exact theory (lines).
+Dotted lines mark the Shor break-even points.}
+\label{fig:fid}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{fidelity_per_state.png}
+\caption{Fidelity of each cardinal input state. Note the basis dependence: the bit-flip code protects
+$\ket{0},\ket1$ perfectly under dephasing but degrades $\ket\pm,\ket{\pm i}$. The Shor code protects
+$\ket\pm$ perfectly under dephasing.}
+\label{fig:perstate}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Exact average infidelity $1-\bar F$ (density-matrix simulation agrees to $10^{-14}$).}
+\label{tab:infid}
+\begin{tabular}{l ccc ccc}
+\toprule
+ & \multicolumn{3}{c}{depolarizing} & \multicolumn{3}{c}{phase flip}\\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}
+$p$ & bare & bit-flip & Shor & bare & bit-flip & Shor\\
+\midrule
+0.01 & 0.00667 & 0.0132 & \textbf{0.00103} & 0.00667 & 0.0196 & \textbf{0.00170}\\
+0.05 & 0.0333 & 0.0634 & \textbf{0.0223} & 0.0333 & 0.0903 & 0.0334\\
+0.10 & \textbf{0.0667} & 0.121 & 0.0744 & \textbf{0.0667} & 0.163 & 0.0997\\
+0.20 & \textbf{0.133} & 0.218 & 0.209 & \textbf{0.133} & 0.261 & 0.227\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.62\textwidth]{error_suppression.png}
+\caption{Suppression ratio $(1-\bar F_{\rm code})/(1-\bar F_{\rm bare})$. The bit-flip code tends to 2
+(depolarizing) and 3 (dephasing) as $p\to0$: it always hurts. Shor's ratio falls linearly in $p$
+(slopes $16p$ and $27p$), the signature of a distance-3 code.}
+\label{fig:supp}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Break-even points, where the encoded average fidelity equals that of a bare qubit (exact root finding).
+Per-basis entries compare the same input state, encoded vs.\ bare. A dash means no crossing in
+$(0,0.49)$; whether the code is then always better or always worse is noted.}
+\label{tab:be}
+\begin{tabular}{llcccc}
+\toprule
+code & noise & $\bar F$ & $\ket{0},\ket{1}$ & $\ket{\pm}$ & $\ket{\pm i}$\\
+\midrule
+bit-flip & depolarizing & -- (worse) & -- (better) & -- (worse) & -- (worse)\\
+bit-flip & phase flip & -- (worse) & equal ($F=1$) & -- (worse) & -- (worse)\\
+Shor & depolarizing & \textbf{0.0848} & 0.0748 & 0.2027 & 0.0516\\
+Shor & phase flip & \textbf{0.0499} & -- (worse) & -- (better, $F=1$) & 0.0499\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The leading-order estimates $P_{\rm fail}=16p^2$ and $27p^2$ would put break-even at $1/16=0.0625$ and
+$1/27=0.037$. The exact values are higher because the cubic and higher-order terms are negative.
+
+\subsection{Extra: noisy gates}
+Figure~\ref{fig:gate} adds depolarizing noise to every gate of the encoder, the syndrome extraction and
+the decoder, with gate error $p_g=p$ or $p_g=p/10$ on top of the data noise $p$.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.62\textwidth]{gate_noise_extra.png}
+\caption{Average infidelity with noisy gates (Aer shots, $1.5\times10^5$ per point, averaged over six
+states) compared with code capacity (dotted).}
+\label{fig:gate}
+\end{figure}
+
+With $p_g=p$ the Shor code is \emph{six times worse} than a bare qubit at $p=10^{-3}$ (infidelity
+$1.7\times10^{-2}$ vs.\ $2.9\times10^{-3}$). Even at $p_g=p/10$ it only roughly matches the bare
+qubit ($1.8\times10^{-3}$ vs.\ $0.9\times10^{-3}$ at $p=10^{-3}$). Neither code reaches break-even on the grid
+$10^{-3}\le p\le0.1$. The reason is that these circuits are not fault tolerant. A single CNOT fault
+during syndrome extraction or decoding (about 40 CNOTs for Shor) can propagate into an uncorrectable
+error, so $P_{\rm fail}$ becomes linear in $p_g$ with a large prefactor.
+
+%=====================================================================
+\section{Discussion}
+\paragraph{Error suppression.} A code of distance $d$ corrects $t=\lfloor(d-1)/2\rfloor$ errors, so its
+failure probability scales as $p^{t+1}$. The Shor code ($d=3$) shows the expected $p^2$ scaling for
+both channels. Against phase errors the bit-flip code has distance 1 and gains nothing. Worse, it
+increases the number of qubits exposed to dephasing, so a single $Z$ on any of three qubits is a logical
+error. This is why it is ``actually worse'' than no encoding.
+
+\paragraph{Noise-channel dependence.} The Shor code's response is markedly asymmetric. It is
+\emph{immune} to dephasing for $X$-basis inputs, yet dephasing is its worst case for $Z$-basis inputs
+($27p^2$ vs.\ $12p^2$ under depolarizing noise). This happens because its phase protection is the
+outer, three-block repetition code, and the three $Z$ errors needed per block combine via parity.
+Average-fidelity break-even is therefore lower for pure dephasing (0.050) than for depolarizing noise
+(0.085), even though depolarizing noise contains every Pauli.
+
+\paragraph{Break-even.} Both break-even values are \emph{code-capacity pseudo-thresholds}. They are
+not thresholds of a code family: a single code has no asymptotic threshold, and a family is needed
+(Appendix~\ref{app:numpy}).
+
+\paragraph{Limitations.}
+(i) The code-capacity model assumes perfect syndrome extraction. Our noisy-gate study shows that
+realistic, non-fault-tolerant circuits lose the advantage entirely; flag qubits, repeated syndrome
+measurement and fault-tolerant gadgets \citep{Aliferis2006} are required.
+(ii) Only Pauli (stochastic) noise is considered. Coherent errors and amplitude damping are not Pauli
+channels and would need the density-matrix route throughout.
+(iii) One round of noise and correction is simulated. Memory experiments with repeated rounds would
+accumulate errors.
+(iv) Correction uses the standard independent $X/Z$ decoders, which ignore the $Y$ correlation.
+
+%=====================================================================
+\section{Conclusion}
+We implemented and validated Qiskit circuits for the three-qubit bit-flip and nine-qubit Shor codes.
+Shot-based, density-matrix and analytic results agree for logical error rates and fidelities.
+The bit-flip code protects only against bit flips and makes dephasing worse by a factor of 3 (2 for
+depolarizing noise), with no break-even. The Shor code suppresses both noise types quadratically,
+with $P_{\rm fail}\simeq16p^2$ (depolarizing) and $27p^2$ (dephasing), and beats a bare qubit below
+$p^\ast=0.0848$ and $0.0499$, respectively. With noisy gates, the benefit disappears for
+these non-fault-tolerant circuits.
+
+%=====================================================================
+\appendix
+\section{Extension: Steane and surface codes (numpy Pauli-frame simulation)}\label{app:numpy}
+The repository also contains a vectorised numpy Pauli-frame simulator for the code-capacity
+depolarizing model. It covers distance-$d$ repetition codes, the Steane $[[7,1,3]]$ code with lookup
+decoding, and rotated surface codes with minimum-weight perfect matching (PyMatching
+\citep{Higgott2023}), for $d=3,\dots,13$. The main results are:
+\begin{itemize}
+\item Steane code: exact pseudo-threshold $p^\ast=0.0811$ and $P_{\rm fail}\simeq16.3p^2$ (147 uncorrectable
+weight-2 Paulis), close to Shor's $16p^2$.
+\item Rotated surface code: pseudo-thresholds 0.083, 0.104, 0.113, 0.120, 0.124 and 0.127 for $d=3$ to 13.
+Curves for successive distances cross at $p$ between 0.135 and 0.148. Our threshold estimate is
+$p_{\rm th}\approx0.147\pm0.002$ (systematic), slightly below the asymptotic $\approx0.155$ expected from the
+10.3\% bit-flip threshold of independent MWPM \citep{Dennis2002,Wang2003}, owing to finite-size drift.
+\end{itemize}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.48\textwidth]{surface_code_threshold.png}\hfill
+\includegraphics[width=0.48\textwidth]{all_codes_comparison.png}
+\caption{Surface-code threshold crossing (left) and comparison of all numpy-simulated codes (right).}
+\end{figure}
+
+\bibliographystyle{unsrtnat}
+\bibliography{references}
+\end{document}

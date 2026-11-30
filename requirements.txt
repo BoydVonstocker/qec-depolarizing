@@ -5,3 +5,6 @@ pandas>=2.0
 pymatching>=2.1
 networkx>=3.0
 pytest>=7.0
+qiskit>=1.2
+qiskit-aer>=0.15
+pylatexenc>=2.10

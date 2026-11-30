@@ -2,7 +2,7 @@
 under single-qubit depolarizing noise (code-capacity model)."""
 
 from .noise import sample_depolarizing, depolarizing_kraus, apply_depolarizing_dm
-from .codes import CSSCode, repetition_code, steane_code, rotated_surface_code
+from .codes import CSSCode, repetition_code, steane_code, shor_code, rotated_surface_code
 from .decoders import (
     LookupDecoder,
     MajorityDecoder,
@@ -27,6 +27,7 @@ __all__ = [
     "CSSCode",
     "repetition_code",
     "steane_code",
+    "shor_code",
     "rotated_surface_code",
     "LookupDecoder",
     "MajorityDecoder",

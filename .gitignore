@@ -9,3 +9,13 @@ __pycache__/
 build/
 dist/
 *.log
+# LaTeX build artefacts (report.pdf is committed)
+report/*.aux
+report/*.bbl
+report/*.blg
+report/*.fdb_latexmk
+report/*.fls
+report/*.log
+report/*.out
+report/*.toc
+report/*.synctex.gz
