@@ -69,11 +69,11 @@ def _unprep(qc: QuantumCircuit, q, state) -> None:
         getattr(qc, inv[g])(q)
 
 
-def _noise_layer(qc: QuantumCircuit, qubits) -> None:
+def _noise_layer(qc: QuantumCircuit, qubits, end_label: str | None = None) -> None:
     qc.barrier(label="noise")
     for q in qubits:
         qc.id(q)
-    qc.barrier()
+    qc.barrier(label=end_label)
 
 
 # ---------------------------------------------------------------------------
@@ -114,7 +114,7 @@ def bitflip_circuit(state="0", mode: str = "measure", noise: bool = True,
     _prep(qc, d[0], state)
     bitflip_encode(qc, d)
     if noise:
-        _noise_layer(qc, d)
+        _noise_layer(qc, d, "syndrome" if mode == "measure" else "decode")
 
     if mode == "measure":
         a = QuantumRegister(2, "a")
@@ -180,7 +180,7 @@ def shor_circuit(state="0", mode: str = "measure", noise: bool = True,
     _prep(qc, d[0], state)
     shor_encode(qc, d)
     if noise:
-        _noise_layer(qc, d)
+        _noise_layer(qc, d, "Z syndrome" if mode == "measure" else "decode")
 
     if mode == "measure":
         az = QuantumRegister(6, "az")
@@ -194,7 +194,7 @@ def shor_circuit(state="0", mode: str = "measure", noise: bool = True,
             qc.cx(d[i], a0); qc.cx(d[j], a0)
             qc.cx(d[j], a1); qc.cx(d[l], a1)
             qc.measure([a0, a1], sz[k])
-        qc.barrier()
+        qc.barrier(label="X syndrome")
         # phase-flip syndromes X0..X5 and X3..X8 (ancilla in |+>, CX ancilla->data)
         for m, qubits in enumerate((range(0, 6), range(3, 9))):
             qc.h(ax[m])

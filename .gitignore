@@ -19,3 +19,4 @@ report/*.log
 report/*.out
 report/*.toc
 report/*.synctex.gz
+report/shor_circuit_standalone.pdf

@@ -8,6 +8,10 @@
 \usepackage{booktabs}
 \usepackage{siunitx}
 \usepackage{float}
+\usepackage{tikz}
+\usetikzlibrary{quantikz2}
+\usepackage{placeins}
+\usepackage{rotating}
 \usepackage{xcolor}
 \usepackage{caption}
 \usepackage{subcaption}
@@ -213,22 +217,35 @@ channel for any i.i.d.\ Pauli noise. This provides $P_{\rm fail}$ including the 
 $5\times10^4$ shots each. Confidence intervals are 95\% Wilson score intervals. Density matrix: 55 values
 of $p\in[0,0.5]$, six states, plus 20 Haar-random states at $p\in\{0.05,0.1,0.2\}$.
 
-\begin{figure}[H]
+\begin{figure}[!htb]
 \centering
 \includegraphics[width=\textwidth]{circuit_bitflip_measure.png}
-\caption{Three-qubit bit-flip code as simulated (input $\ket+$ shown). Encoding, noise window
-(\texttt{id} gates), syndrome extraction into ancillas $a_0,a_1$, feed-forward correction
-(\texttt{if\_test} on the syndrome register), decoding, $U^\dagger_\psi=H$ and measurement.}
+\caption{Three-qubit bit-flip code as simulated, drawn with the Qiskit \texttt{mpl} drawer (input
+$\ket+$, so $U_\psi=H$). The labelled barriers separate the stages: encoding, noise window
+(\texttt{id} gates that carry the noise model), syndrome extraction into ancillas $a_0,a_1$,
+feed-forward correction (\texttt{if\_test} on the syndrome register; \texttt{0x1}, \texttt{0x3} and
+\texttt{0x2} are the syndrome values $(s_1,s_2)=(1,0),(1,1),(0,1)$), decoding, $U^\dagger_\psi$ and measurement.}
 \label{fig:circ-bf}
 \end{figure}
 
-\begin{figure}[H]
+\begin{sidewaysfigure}
 \centering
-\includegraphics[width=\textwidth]{circuit_shor_measure.png}
-\caption{Nine-qubit Shor code with ancilla syndrome extraction (6 $Z$-type and 2 $X$-type checks),
-classically controlled $X$/$Z$ corrections and decoding (folded; drawn with the Qiskit \texttt{mpl} drawer).}
+\resizebox{0.9\textwidth}{!}{\input{shor_circuit_quantikz.tex}}
+\caption{The measurement-based Shor-code circuit, with exactly the gates and gate order simulated in
+Qiskit, laid out by stage. Each block's two bit-flip ancillas ($a_{2k-1},a_{2k}$) are drawn
+directly below the block they check. Qubit $d_j$ here is \texttt{d[$j-1$]} in the code, and
+$a_1,\dots,a_6$, $b_1,b_2$ are \texttt{az[0..5]}, \texttt{ax[0..1]}.
+\emph{Bit-flip syndrome}: $a_{2k-1}$ measures $Z Z$ on the first two qubits of block $k$ and $a_{2k}$
+on the last two, giving bits $s_{2k-1},s_{2k}$.
+\emph{Phase-flip syndrome}: $b_1$ measures $X^{\otimes6}$ on blocks 1--2 and $b_2$ on blocks 2--3
+(ancilla in $\ket+$, CNOTs from ancilla to data, $H$), giving $t_1,t_2$.
+\emph{Correction} (classical feed-forward, double lines): $X^{(k)}_{\rm fix}$ applies $X$ to the first,
+middle or last qubit of block $k$ for $(s_{2k-1},s_{2k})=(1,0),(1,1),(0,1)$. $Z_{\rm fix}$ applies $Z$
+to $d_1$, $d_4$ or $d_7$ for $(t_1,t_2)=(1,0),(1,1),(0,1)$.
+\emph{Readout}: after decoding, $U_\psi^\dagger$ and a measurement of $d_1$; outcome 1 is a logical error.
+Appendix~\ref{app:qiskit-stages} shows the same circuit as drawn by Qiskit, one stage per panel.}
 \label{fig:circ-shor}
-\end{figure}
+\end{sidewaysfigure}
 
 %=====================================================================
 \section{Results}
@@ -249,7 +266,7 @@ inputs, including non-stabilizer states, in both decoder variants.
 Figures~\ref{fig:le-depol} and~\ref{fig:le-phase} show the per-basis and average logical error rates.
 Markers are Aer shots and lines the analytic results.
 
-\begin{figure}[H]
+\begin{figure}[!htb]
 \centering
 \includegraphics[width=\textwidth]{logical_error_depolarizing.png}
 \caption{Depolarizing noise. Left: $Z$-basis inputs; the bit-flip code suppresses these errors
@@ -258,7 +275,7 @@ a bare qubit ($\simeq2p$), while Shor gives $4p^2$. Right: average over the six 
 \label{fig:le-depol}
 \end{figure}
 
-\begin{figure}[H]
+\begin{figure}[!htb]
 \centering
 \includegraphics[width=\textwidth]{logical_error_phaseflip.png}
 \caption{Phase-flip noise. $Z$-basis inputs are untouched for the bare qubit and the bit-flip code (no
@@ -268,7 +285,7 @@ $X$-basis inputs: the bit-flip code fails with $\odd(p)\simeq3p$; Shor never fai
 \end{figure}
 
 \subsection{Fidelity and error suppression}
-\begin{figure}[H]
+\begin{figure}[!htb]
 \centering
 \includegraphics[width=0.95\textwidth]{average_fidelity.png}
 \caption{Average fidelity from the Aer density-matrix simulation (markers) and exact theory (lines).
@@ -276,7 +293,7 @@ Dotted lines mark the Shor break-even points.}
 \label{fig:fid}
 \end{figure}
 
-\begin{figure}[H]
+\begin{figure}[!htb]
 \centering
 \includegraphics[width=0.95\textwidth]{fidelity_per_state.png}
 \caption{Fidelity of each cardinal input state. Note the basis dependence: the bit-flip code protects
@@ -285,7 +302,7 @@ $\ket\pm$ perfectly under dephasing.}
 \label{fig:perstate}
 \end{figure}
 
-\begin{table}[H]
+\begin{table}[!htb]
 \centering
 \caption{Exact average infidelity $1-\bar F$ (density-matrix simulation agrees to $10^{-14}$).}
 \label{tab:infid}
@@ -303,7 +320,7 @@ $p$ & bare & bit-flip & Shor & bare & bit-flip & Shor\\
 \end{tabular}
 \end{table}
 
-\begin{figure}[H]
+\begin{figure}[!htb]
 \centering
 \includegraphics[width=0.62\textwidth]{error_suppression.png}
 \caption{Suppression ratio $(1-\bar F_{\rm code})/(1-\bar F_{\rm bare})$. The bit-flip code tends to 2
@@ -312,7 +329,7 @@ $p$ & bare & bit-flip & Shor & bare & bit-flip & Shor\\
 \label{fig:supp}
 \end{figure}
 
-\begin{table}[H]
+\begin{table}[!htb]
 \centering
 \caption{Break-even points, where the encoded average fidelity equals that of a bare qubit (exact root finding).
 Per-basis entries compare the same input state, encoded vs.\ bare. A dash means no crossing in
@@ -337,7 +354,7 @@ $1/27=0.037$. The exact values are higher because the cubic and higher-order ter
 Figure~\ref{fig:gate} adds depolarizing noise to every gate of the encoder, the syndrome extraction and
 the decoder, with gate error $p_g=p$ or $p_g=p/10$ on top of the data noise $p$.
 
-\begin{figure}[H]
+\begin{figure}[!htb]
 \centering
 \includegraphics[width=0.62\textwidth]{gate_noise_extra.png}
 \caption{Average infidelity with noisy gates (Aer shots, $1.5\times10^5$ per point, averaged over six
@@ -406,13 +423,58 @@ Curves for successive distances cross at $p$ between 0.135 and 0.148. Our thresh
 $p_{\rm th}\approx0.147\pm0.002$ (systematic), slightly below the asymptotic $\approx0.155$ expected from the
 10.3\% bit-flip threshold of independent MWPM \citep{Dennis2002,Wang2003}, owing to finite-size drift.
 \end{itemize}
-\begin{figure}[H]
+\begin{figure}[!htb]
 \centering
 \includegraphics[width=0.48\textwidth]{surface_code_threshold.png}\hfill
 \includegraphics[width=0.48\textwidth]{all_codes_comparison.png}
 \caption{Surface-code threshold crossing (left) and comparison of all numpy-simulated codes (right).}
 \end{figure}
 
+\FloatBarrier
+\section{Qiskit drawings of the simulated Shor circuit}\label{app:qiskit-stages}
+Figure~\ref{fig:shor-stages} shows the measurement-based Shor circuit exactly as built by the
+function \texttt{shor\_circuit} in \texttt{qiskit\_codes/circuits.py} (input $\ket+$). It is cut at its labelled
+barriers and each stage is drawn unfolded by the Qiskit \texttt{mpl} drawer, showing only the wires
+that stage uses. The drawer packs gates that commute into shared columns, so the gate order within
+a stage can look different from Fig.~\ref{fig:circ-shor}; the circuits are identical.
+The repository also contains the complete unfolded drawing, \texttt{circuit\_shor\_measure.png}
+in \texttt{figures/qiskit/}.
+
+\begin{figure}[!htbp]
+\centering
+\begin{subfigure}[b]{0.30\textwidth}\centering
+\includegraphics[height=5.2cm]{shor_stage_0_prepare_and_encode.png}
+\caption{prepare $\ket+$ and encode}
+\end{subfigure}\hspace{1em}
+\begin{subfigure}[b]{0.12\textwidth}\centering
+\includegraphics[height=5.2cm]{shor_stage_1_noise.png}
+\caption{noise}
+\end{subfigure}\hspace{1em}
+\begin{subfigure}[b]{0.30\textwidth}\centering
+\includegraphics[height=5.75cm]{shor_stage_5_decode.png}
+\caption{decode and read out}
+\end{subfigure}
+
+\vspace{0.6em}
+\begin{subfigure}[b]{0.48\textwidth}\centering
+\includegraphics[width=\linewidth]{shor_stage_2_Z_syndrome.png}
+\caption{bit-flip syndrome ($Z$ checks)}
+\end{subfigure}\hfill
+\begin{subfigure}[b]{0.48\textwidth}\centering
+\includegraphics[width=\linewidth]{shor_stage_3_X_syndrome.png}
+\caption{phase-flip syndrome ($X$ checks)}
+\end{subfigure}
+
+\vspace{0.6em}
+\begin{subfigure}[b]{\textwidth}\centering
+\includegraphics[width=0.9\linewidth]{shor_stage_4_correct.png}
+\caption{feed-forward correction (\texttt{if\_test} on the syndrome registers \texttt{sz0}--\texttt{sz2}, \texttt{sx})}
+\end{subfigure}
+\caption{The simulated Shor circuit, stage by stage, as drawn by Qiskit.}
+\label{fig:shor-stages}
+\end{figure}
+
+\FloatBarrier
 \bibliographystyle{unsrtnat}
 \bibliography{references}
 \end{document}

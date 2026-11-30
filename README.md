@@ -26,8 +26,14 @@ Circuit (bit-flip code, input |+⟩):
 
 ![bit-flip circuit](figures/qiskit/circuit_bitflip_measure.png)
 
-The Shor-code circuit (17 qubits: 9 data and 8 ancillas) is in
-[`figures/qiskit/circuit_shor_measure.png`](figures/qiskit/circuit_shor_measure.png).
+Circuit (Shor code, 17 qubits: 9 data and 8 ancillas, laid out by stage; same gates as the simulated
+Qiskit circuit, drawn with quantikz from `report/make_shor_quantikz.py`):
+
+![Shor circuit](figures/qiskit/shor_circuit_quantikz.png)
+
+Qiskit's own drawings of the same circuit, one stage per panel, are
+`figures/qiskit/shor_stage_*.png`, and the full unfolded drawing is
+[`circuit_shor_measure.png`](figures/qiskit/circuit_shor_measure.png).
 
 ### Key results (code capacity; exact values, all confirmed by Aer)
 

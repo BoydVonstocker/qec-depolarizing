@@ -65,12 +65,8 @@ def main(argv=None):
 
     # ---------------- circuit diagrams ----------------
     if not a.no_draw:
-        for code, mode, fold in (("bitflip", "measure", -1), ("shor", "measure", 40),
-                                 ("bitflip", "coherent", -1), ("shor", "coherent", -1)):
-            qc = build(code, "+", mode=mode)
-            f = qc.draw("mpl", fold=fold, scale=0.7)
-            f.savefig(fig / f"circuit_{code}_{mode}.png", dpi=150, bbox_inches="tight")
-            plt.close(f)
+        from qec_sim.qiskit_codes.drawing import draw_all
+        draw_all(fig)
 
     # ---------------- shot-based logical error rates ----------------
     rows = []
